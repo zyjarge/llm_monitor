@@ -17,7 +17,7 @@ from scraper.src.alerts import get_alerter
 from scraper.src.config import settings
 from scraper.src.metrics import push_metrics
 from scraper.src.models import ProviderResult
-from scraper.src.providers import kimi_code, minimaxi, opencode_go
+from scraper.src.providers import chatgpt, glm, kimi_code, minimaxi, opencode_go
 from scraper.src.providers._base import shutdown_browser
 from scraper.src.storage import get_store
 
@@ -35,6 +35,14 @@ def _enabled_opencode_go() -> bool:
 
 def _enabled_kimi_code() -> bool:
     return settings.KIMI_CODE_ENABLED
+
+
+def _enabled_glm() -> bool:
+    return settings.GLM_ENABLED
+
+
+def _enabled_chatgpt() -> bool:
+    return settings.CHATGPT_ENABLED
 
 
 # ─── Logging setup ─────────────────────────────────────────────────
@@ -56,11 +64,36 @@ logger.add(lambda msg: print(msg, end=""), level="INFO")
 # its *_ENABLED flag off is skipped entirely — no HTTP call, no Playwright
 # browser launch, no Telegram failure alerts. Its metrics simply go stale
 # on the dashboard, which is the intent when you turn one off.
-PROVIDERS = [
-    ("minimaxi",    _enabled_minimaxi,    minimaxi.is_configured,    minimaxi.fetch),
-    ("opencode_go", _enabled_opencode_go, opencode_go.is_configured, opencode_go.fetch),
-    ("kimi_code",   _enabled_kimi_code,   kimi_code.is_configured,   kimi_code.fetch),
-]
+#
+# GLM contributes ONE ENTRY PER CONFIGURED ACCOUNT: each subscription is
+# an independent account with its own token, plan tier and quota pools,
+# so they are tracked as separate providers (`glm_pro`, `glm_max`, ...)
+# rather than merged. Merging would hide the account that is about to hit
+# its cap behind an average of healthy ones.
+def _glm_entries() -> list[tuple]:
+    """One registry entry per configured GLM account."""
+    entries = []
+    for account in glm.configured_accounts():
+        entries.append((
+            glm.provider_name(account),
+            _enabled_glm,
+            (lambda a=account: glm.is_configured(a)),
+            (lambda a=account: glm.fetch_account(a)),
+        ))
+    return entries
+
+
+def build_registry() -> list[tuple]:
+    """The full provider list: fixed providers plus one entry per GLM account."""
+    return [
+        ("minimaxi",    _enabled_minimaxi,    minimaxi.is_configured,    minimaxi.fetch),
+        ("opencode_go", _enabled_opencode_go, opencode_go.is_configured, opencode_go.fetch),
+        ("kimi_code",   _enabled_kimi_code,   kimi_code.is_configured,   kimi_code.fetch),
+        ("chatgpt",     _enabled_chatgpt,     chatgpt.is_configured,     chatgpt.fetch),
+    ] + _glm_entries()
+
+
+PROVIDERS = build_registry()
 
 # Hard ceiling on a single provider fetch. If a provider hangs (e.g. a
 # crashed Playwright context waiting forever on a network call), we cut it
@@ -80,7 +113,7 @@ async def tick(scheduler: AsyncIOScheduler) -> list[ProviderResult]:
     for name, enabled, configured, fetch_fn in PROVIDERS:
         if not enabled():
             logger.info(f"{name}: disabled via config, skipping")
-            tasks.append(_skip(name, "disabled via config"))
+            tasks.append(_skip(name, "disabled via config", disabled=True))
             continue
         if not configured():
             logger.warning(f"{name}: not configured (missing env), skipping")
@@ -185,13 +218,20 @@ async def _run_one(name: str, fetch_fn) -> ProviderResult:
         )
 
 
-async def _skip(name: str, reason: str = "not configured") -> ProviderResult:
+async def _skip(name: str, reason: str = "not configured", disabled: bool = False) -> ProviderResult:
+    """A provider that was not fetched.
+
+    `disabled=True` marks a provider the user switched off on purpose —
+    it is reported as "disabled" rather than as a failure, so the
+    dashboard does not show a red FAIL for it.
+    """
     return ProviderResult(
         provider=name,
         fetched_at=datetime.now(timezone.utc),
         windows=(),
         success=False,
         error=reason,
+        disabled=disabled,
     )
 
 

@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     MINIMAXI_ENABLED: bool = True
     OPENCODE_GO_ENABLED: bool = True
     KIMI_CODE_ENABLED: bool = True
+    GLM_ENABLED: bool = True
+    CHATGPT_ENABLED: bool = True
 
     MINIMAX_API_KEY: str = ""
     MINIMAX_API_URL: str = "https://www.minimaxi.com/v1/api/openplatform/coding_plan/remains"
@@ -55,6 +57,49 @@ class Settings(BaseSettings):
         "https://www.kimi.com/apiv2/kimi.gateway.membership.v2."
         "MembershipService/GetSubscriptionStats"
     )
+
+    # ─── GLM (智谱) Coding Plan — multi-account ───────────────────
+    # Each subscription is a separate account with its own token, its own
+    # plan tier and its own quota pools. The accounts are configured as a
+    # comma-separated list of `name:token` pairs:
+    #
+    #   GLM_ACCOUNTS=pro:<token1>,max:<token2>
+    #
+    # The name becomes the provider label (`glm_pro`) and the dashboard
+    # legend, so it survives a token rotation. It must be a plain STRING,
+    # not a list[str]: pydantic-settings parses a list field from the env
+    # as JSON, which would force `GLM_ACCOUNTS=["pro:..."]` in .env and
+    # reject the friendlier comma form outright.
+    GLM_ACCOUNTS: str = ""
+    # The quota endpoint. The international platform (api.z.ai) serves the
+    # same shape at the same path; point this at it to monitor those
+    # accounts instead.
+    GLM_API_URL: str = "https://open.bigmodel.cn/api/monitor/usage/quota/limit"
+    # The subscription endpoint: plan tier, renewal date, auto-renew flag.
+    GLM_SUBSCRIPTION_URL: str = "https://open.bigmodel.cn/api/biz/subscription/list"
+
+    # ─── ChatGPT (OpenAI, Google 账号登录) ────────────────────────
+    # Primary auth is OAuth from `scripts/chatgpt_login.py` (device-code
+    # login at auth.openai.com → "Continue with Google"). It stores OAuth
+    # tokens in CHATGPT_AUTH_FILE; refreshed tokens are cached in
+    # CHATGPT_TOKEN_CACHE_FILE (under data/ so it stays writable when
+    # cookie/ is mounted read-only in Docker).
+    CHATGPT_USAGE_URL: str = "https://chatgpt.com/backend-api/wham/usage"
+    CHATGPT_SESSION_URL: str = "https://chatgpt.com/api/auth/session"
+    CHATGPT_AUTH_BASE_URL: str = "https://auth.openai.com"
+    CHATGPT_CLIENT_ID: str = "app_EMoamEEZ73f0CkXaXp7hrann"
+    # Optional direct Bearer access token override (highest precedence).
+    CHATGPT_AUTH_TOKEN: str = ""
+    # Optional ChatGPT workspace/account id (sent as ChatGPT-Account-Id);
+    # auto-extracted from JWT when left empty.
+    CHATGPT_ACCOUNT_ID: str = ""
+    CHATGPT_AUTH_FILE: str = "cookie/chatgpt_auth.json"
+    CHATGPT_TOKEN_CACHE_FILE: str = "data/chatgpt_tokens.json"
+    # Optional browser session fallback: Netscape export, raw `Cookie:`
+    # header, or Cookie-Editor JSON from chatgpt.com after Google login.
+    CHATGPT_COOKIE_FILE: str = "cookie/chatgpt_cookie"
+    # Optional proxy URL for OpenAI/ChatGPT requests (e.g. http://host:7890).
+    CHATGPT_PROXY: str = ""
 
     # ─── Notifications ───────────────────────────────────────────
     TELEGRAM_BOT_TOKEN: str = ""

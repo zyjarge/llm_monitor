@@ -118,10 +118,14 @@ async def test_enabled_provider_is_fetched(monkeypatch):
 
 
 def test_enable_flags_default_to_true():
-    """All three providers ship enabled by default.
+    """All providers ship enabled by default.
 
     Assert the *declared* default, not the live value: the local .env may
     legitimately turn one off.
+
+    The registry also expands with one entry per configured GLM account,
+    so the assertion covers the fixed providers and any glm_* entries
+    that happen to be configured.
     """
     from scraper.src.config import Settings
 
@@ -134,8 +138,30 @@ def test_enable_flags_default_to_true():
         "MINIMAXI_ENABLED": True,
         "OPENCODE_GO_ENABLED": True,
         "KIMI_CODE_ENABLED": True,
+        "GLM_ENABLED": True,
+        "CHATGPT_ENABLED": True,
     }
-    assert set(_enabled_flags()) == {"minimaxi", "opencode_go", "kimi_code"}
+    flags = _enabled_flags()
+    # The four fixed providers are always present.
+    assert {"minimaxi", "opencode_go", "kimi_code", "chatgpt"} <= set(flags)
+    # Every registry entry exposes an enabled-check callable.
+    for name, is_enabled in flags.items():
+        assert callable(is_enabled), f"{name} has no enabled check"
+
+
+async def test_every_provider_resolves_to_enabled_when_configured(monkeypatch):
+    """With every switch on, every registry entry is enabled.
+
+    Checks the RESOLVED state, unlike the test above which checks the
+    declared default — the local .env may legitimately disable one.
+    """
+    from scraper.src.config import settings
+
+    for flag in ("MINIMAXI_ENABLED", "OPENCODE_GO_ENABLED", "KIMI_CODE_ENABLED", "GLM_ENABLED", "CHATGPT_ENABLED"):
+        monkeypatch.setattr(settings, flag, True)
+
+    for name, is_enabled in _enabled_flags().items():
+        assert is_enabled() is True, f"{name} should be enabled"
 
 
 def test_enabled_flag_reads_from_config(monkeypatch):
@@ -144,3 +170,34 @@ def test_enabled_flag_reads_from_config(monkeypatch):
     assert main_mod._enabled_opencode_go() is False
     monkeypatch.setattr(settings, "OPENCODE_GO_ENABLED", True)
     assert main_mod._enabled_opencode_go() is True
+
+
+# ─── GLM multi-account registry ────────────────────────────────────
+
+def test_registry_expands_one_entry_per_glm_account(monkeypatch):
+    """Each GLM subscription is its own provider, not a merged one.
+
+    Merging would hide the account about to hit its cap behind an
+    average of healthy ones.
+    """
+    monkeypatch.setattr(settings, "GLM_ACCOUNTS", "pro:tok1,max:tok2")
+    names = [name for name, *_ in main_mod.build_registry()]
+    assert "glm_pro" in names
+    assert "glm_max" in names
+
+
+def test_registry_has_no_glm_entries_without_accounts(monkeypatch):
+    monkeypatch.setattr(settings, "GLM_ACCOUNTS", "")
+    names = [name for name, *_ in main_mod.build_registry()]
+    assert not any(n.startswith("glm_") for n in names)
+
+
+def test_glm_accounts_have_their_own_fetch(monkeypatch):
+    """Two accounts must not share one fetch closure.
+
+    A shared closure would make both providers report the same numbers.
+    """
+    monkeypatch.setattr(settings, "GLM_ACCOUNTS", "pro:tok1,max:tok2")
+    entries = {name: fetch for name, _enabled, _configured, fetch
+               in main_mod.build_registry() if name.startswith("glm_")}
+    assert entries["glm_pro"] is not entries["glm_max"]

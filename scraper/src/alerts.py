@@ -39,14 +39,11 @@ class TelegramAlerter:
         # that stays broken for weeks (opencode_go failed 16k+ times) is
         # not permanently silent.
         if count == settings.COOKIE_FAILURE_TOLERANCE:
+            title, steps = _failure_title_and_steps(provider)
             await self._send(
-                f"🚨 <b>{provider}</b> cookie/认证已失效（连续失败 {count} 次）\n\n"
+                f"🚨 <b>{provider}</b> {title}（连续失败 {count} 次）\n\n"
                 f"<b>最近错误</b>: <code>{_escape(error)[:500]}</code>\n\n"
-                f"<b>修复步骤</b>:\n"
-                f"1. 浏览器登录对应控制台\n"
-                f"2. DevTools → Application → Cookies → 复制新 cookie\n"
-                f"3. 更新 <code>~/workspace/llm_monitor/.env</code>\n"
-                f"4. <code>docker compose restart scraper</code>"
+                f"<b>修复步骤</b>:\n{steps}"
             )
         elif count > settings.COOKIE_FAILURE_TOLERANCE:
             # Re-alert on a slow cadence so a long outage isn't silent.
@@ -55,7 +52,7 @@ class TelegramAlerter:
                     f"⚠️ <b>{provider}</b> 仍然连续失败 <b>{count}</b> 次\n\n"
                     f"<b>最近错误</b>: <code>{_escape(error)[:300]}</code>\n\n"
                     f"如果已经不需要这个 provider，可以在 <code>.env</code> 里设置 "
-                    f"<code>{provider.upper()}_ENABLED=false</code> 停掉它。"
+                    f"<code>{_disable_env_var(provider)}</code> 停掉它。"
                 )
 
     async def check_quota_thresholds(self, results) -> None:
@@ -109,3 +106,50 @@ def get_alerter() -> TelegramAlerter:
 
 def _escape(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+# ─── Provider-specific failure guidance ─────────────────────────────
+# A GLM account authenticates with an API token, not a browser cookie,
+# so the cookie-harvesting steps would send the user down the wrong path.
+def _failure_title_and_steps(provider: str) -> tuple[str, str]:
+    """The alert headline and the repair steps for a provider."""
+    if provider.startswith("glm_"):
+        return (
+            "GLM API token 已失效",
+            "1. 登录 <code>https://open.bigmodel.cn</code> 控制台\n"
+            "2. 进入 <b>API 密钥</b> 页面，确认 Coding Plan 订阅有效\n"
+            "3. 更新 <code>.env</code> 里 <code>GLM_ACCOUNTS</code> 中该账号的 token\n"
+            "4. <code>docker compose restart scraper</code>",
+        )
+    if provider == "kimi_code":
+        return (
+            "API key / 登录 token 已失效",
+            "1. 浏览器登录 <code>https://www.kimi.com/code</code>\n"
+            "2. 确认 API key 仍然有效（membership 额度需要网页 token）\n"
+            "3. 更新 <code>.env</code> 里的 <code>KIMI_API_KEY</code> / "
+            "<code>cookie/kimi_token</code>\n"
+            "4. <code>docker compose restart scraper</code>",
+        )
+    if provider == "chatgpt":
+        return (
+            "ChatGPT 登录态已失效",
+            "1. 在项目目录运行 <code>python3 scripts/chatgpt_login.py</code>\n"
+            "2. 打开 <code>https://auth.openai.com/codex/device</code>，点 "
+            "<b>Continue with Google</b> 登录并输入终端显示的验证码\n"
+            "3. 脚本会更新 <code>cookie/chatgpt_auth.json</code>（含自动续期 refresh_token）\n"
+            "4. <code>docker compose restart scraper</code>",
+        )
+    return (
+        "cookie/认证已失效",
+        "1. 浏览器登录对应控制台\n"
+        "2. DevTools → Application → Cookies → 复制新 cookie\n"
+        "3. 更新 <code>~/workspace/llm_monitor/.env</code>\n"
+        "4. <code>docker compose restart scraper</code>",
+    )
+
+
+def _disable_env_var(provider: str) -> str:
+    """The .env switch that stops this provider."""
+    if provider.startswith("glm_"):
+        return "GLM_ENABLED=false"
+    return f"{provider.upper()}_ENABLED=false"

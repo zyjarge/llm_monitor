@@ -2,10 +2,14 @@
 # These rules are evaluated by grafana 11.6.5's internal alert engine
 # (or can be loaded into prometheus via `rule_files` if you prefer).
 #
-# 6 rules:
+# 8 rules:
 #   - 1 health check (scraper_down)
-#   - 4 threshold alerts (per provider × window)
+#   - 5 threshold alerts (per provider × window)
+#   - 1 subscription alert (GLM renewal deadline)
 #   - 1 contextual (reset imminent + high usage)
+#
+# NOTE: opencode_go has no rules — its subscription is paused
+# (OPENCODE_GO_ENABLED=false), so it reports no quota at all.
 
 groups:
   - name: llm-monitor
@@ -35,19 +39,7 @@ groups:
           summary: "minimaxi 5h usage at {{ $value | printf \"%.0f\" }}%"
           description: "minimaxi 5h rolling window has been at or above 90% for 10+ minutes. The 5h cap is imminent and there's no recovery until the window rolls over."
 
-      # ─── 3. opencode monthly >= 80% (warning) ───
-      - alert: OpencodeMonthlyWarning
-        expr: llm_quota_percent{provider="opencode_go",window="monthly"} >= 80
-        for: 15m
-        labels:
-          severity: warning
-          provider: opencode_go
-          window: monthly
-        annotations:
-          summary: "opencode_go monthly usage at {{ $value | printf \"%.0f\" }}%"
-          description: "opencode_go monthly usage has been at or above 80% for 15+ minutes. Plan around the monthly cap."
-
-      # ─── 4. kimi weekly >= 80% (warning) ───
+      # ─── 3. kimi weekly >= 80% (warning) ───
       - alert: KimiWeeklyWarning
         expr: llm_quota_percent{provider="kimi_code",window="weekly"} >= 80
         for: 15m
@@ -59,7 +51,7 @@ groups:
           summary: "kimi_code weekly usage at {{ $value | printf \"%.0f\" }}%"
           description: "kimi_code weekly usage has been at or above 80% for 15+ minutes."
 
-      # ─── 5. kimi 月度余额 >= 80% (warning) ───
+      # ─── 4. kimi 月度余额 >= 80% (warning) ───
       # The monthly BALANCE (月度余额) — the same number the Kimi console
       # shows. Requires a Kimi web token; without one the window is -1 and
       # this alert stays quiet rather than firing on a sentinel.
@@ -74,7 +66,7 @@ groups:
           summary: "kimi_code 月度余额 at {{ $value | printf \"%.0f\" }}%"
           description: "kimi_code 月度余额 has been at or above 80% for 15+ minutes. This is the console's own monthly figure — plan around it."
 
-      # ─── 5b. kimi 加速包 spend >= 80% of the monthly cap ───
+      # ─── 4b. kimi 加速包 spend >= 80% of the monthly cap ───
       # A different quantity: money burned on the 加速包 against its monthly
       # charge cap, NOT the 月度余额 quota.
       - alert: KimiBoosterSpendWarning
@@ -88,7 +80,9 @@ groups:
           summary: "kimi_code 加速包 spend at {{ $value | printf \"%.0f\" }}%"
           description: "kimi_code 加速包 (booster) spend has been at or above 80% of the monthly cap for 15+ minutes. This is money spent on extra usage, not the 月度余额 quota."
 
-      # ─── 6. Any provider 5h >= 80% (warning, all-providers catch-all) ───
+      # ─── 5. Any provider 5h >= 80% (warning, all-providers catch-all) ───
+      # Matches every provider including the GLM accounts (glm_pro,
+      # glm_max, ...), so a GLM account nearing its cap fires here too.
       - alert: AnyProvider5hWarning
         expr: llm_quota_percent{window="5h"} >= 80
         for: 10m
@@ -99,7 +93,22 @@ groups:
           summary: "{{ $labels.provider }} 5h usage at {{ $value | printf \"%.0f\" }}%"
           description: "5h rolling window for {{ $labels.provider }} has been at or above 80% for 10+ minutes."
 
-      # ─── 6. 5h window reset imminent + high usage ───
+      # ─── 6. GLM 订阅即将到期（未开启自动续费） ───
+      # The subscription is a SEPARATE failure mode from the quota: a
+      # quota window recovers on its own schedule, a lapsed subscription
+      # does not. Both GLM accounts here have auto_renew=0, so the
+      # renewal deadline needs a human.
+      - alert: GlmSubscriptionRenewalDue
+        expr: llm_subscription_renew_seconds / 86400 < 7 and on(provider) llm_subscription_auto_renew == 0
+        for: 1h
+        labels:
+          severity: warning
+          component: subscription
+        annotations:
+          summary: "{{ $labels.provider }} GLM 订阅将在 {{ $value | printf \"%.1f\" }} 天后续费（未开启自动续费）"
+          description: "{{ $labels.provider }} 的 GLM Coding Plan 订阅将在 7 天内到期，且 autoRenew=0（需要手动续费）。额度用完会自动恢复，但订阅到期不会 —— 请及时续费。"
+
+      # ─── 7. 5h window reset imminent + high usage ───
       - alert: ResetImminent
         expr: llm_quota_reset_seconds{window="5h"} < 3600 and on() llm_quota_percent{window="5h"} > 70
         for: 5m

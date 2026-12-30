@@ -13,7 +13,7 @@ from loguru import logger
 from prometheus_client import CollectorRegistry, Gauge, push_to_gateway
 
 from scraper.src.config import settings
-from scraper.src.models import EXPECTED_WINDOWS, ProviderResult
+from scraper.src.models import ProviderResult, expected_windows
 
 
 def build_metrics(results: Iterable[ProviderResult]) -> CollectorRegistry:
@@ -46,13 +46,50 @@ def build_metrics(results: Iterable[ProviderResult]) -> CollectorRegistry:
     )
     g_status = Gauge(
         "llm_scraper_status",
-        "Scrape status: 1=ok, 0=error.",
+        "Scrape status: 1=ok, 0=error, -1=disabled via config.",
         ["provider"],
         registry=registry,
     )
     g_scrape_age = Gauge(
         "llm_scrape_age_seconds",
         "Seconds since last successful scrape.",
+        ["provider"],
+        registry=registry,
+    )
+    # Whether the provider is switched on at all. A disabled provider is
+    # not broken — it must be distinguishable from a failing one, or the
+    # dashboard shows a red FAIL for something the user turned off on
+    # purpose.
+    g_enabled = Gauge(
+        "llm_provider_enabled",
+        "Provider enabled via config: 1=enabled, 0=disabled.",
+        ["provider"],
+        registry=registry,
+    )
+    # Subscription lifecycle (GLM). Separate from the quota windows: a
+    # quota window resets on its own schedule, a lapsed subscription does
+    # not — and a subscription with auto-renew off needs a human.
+    g_sub_status = Gauge(
+        "llm_subscription_status",
+        "Subscription status (1 = the named status is current).",
+        ["provider", "status", "tier"],
+        registry=registry,
+    )
+    g_sub_renew_seconds = Gauge(
+        "llm_subscription_renew_seconds",
+        "Seconds until the subscription renewal deadline.",
+        ["provider"],
+        registry=registry,
+    )
+    g_sub_auto_renew = Gauge(
+        "llm_subscription_auto_renew",
+        "Auto-renew enabled: 1=yes, 0=no (manual renewal needed).",
+        ["provider"],
+        registry=registry,
+    )
+    g_sub_price = Gauge(
+        "llm_subscription_price",
+        "Subscription price per billing cycle.",
         ["provider"],
         registry=registry,
     )
@@ -70,6 +107,17 @@ def build_metrics(results: Iterable[ProviderResult]) -> CollectorRegistry:
     now = datetime.now(timezone.utc)
 
     for result in results:
+        if result.disabled:
+            # Switched off on purpose. Report it as disabled (-1), NOT as
+            # an error (0): a red FAIL for something the user turned off
+            # is a false alarm.
+            g_status.labels(provider=result.provider).set(-1)
+            g_enabled.labels(provider=result.provider).set(0)
+            g_scrape_age.labels(provider=result.provider).set(0)
+            continue
+
+        g_enabled.labels(provider=result.provider).set(1)
+
         if result.success:
             g_status.labels(provider=result.provider).set(1)
             age = (now - result.fetched_at).total_seconds()
@@ -86,7 +134,7 @@ def build_metrics(results: Iterable[ProviderResult]) -> CollectorRegistry:
 
             # Emit -1 for missing expected windows so PromQL "absent()" still
             # detects them (vs leaving them empty which looks like scrape never ran)
-            expected = EXPECTED_WINDOWS.get(result.provider, ())
+            expected = expected_windows(result.provider)
             actual = set(result.windows_dict.keys())
             for missing in set(expected) - actual:
                 g_pct.labels(provider=result.provider, window=missing).set(-1)
@@ -95,6 +143,25 @@ def build_metrics(results: Iterable[ProviderResult]) -> CollectorRegistry:
                 g_source.labels(
                     provider=result.provider, window=window, source=source
                 ).set(1)
+
+            # Subscription lifecycle (GLM).
+            sub = result.subscription
+            if sub is not None:
+                if sub.status:
+                    g_sub_status.labels(
+                        provider=result.provider,
+                        status=sub.status,
+                        tier=sub.tier,
+                    ).set(1)
+                if sub.expires_in_seconds is not None:
+                    g_sub_renew_seconds.labels(
+                        provider=result.provider
+                    ).set(sub.expires_in_seconds)
+                g_sub_auto_renew.labels(provider=result.provider).set(
+                    1 if sub.auto_renew else 0
+                )
+                if sub.price is not None:
+                    g_sub_price.labels(provider=result.provider).set(sub.price)
         else:
             g_status.labels(provider=result.provider).set(0)
             g_scrape_age.labels(provider=result.provider).set(0)

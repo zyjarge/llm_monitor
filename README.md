@@ -1,12 +1,191 @@
 # LLM Quota Monitor
 
-统一监控三家 LLM 厂商的**小时 / 周 / 月**额度消耗，集成 Grafana + Prometheus + Telegram 告警。
+统一监控多家 LLM 厂商的**小时 / 周 / 月**额度消耗，集成 Grafana + Prometheus + Telegram 告警。
 
 | Provider | 鉴权方式 | 数据维度 |
 |---|---|---|
 | **minimaxi.com** (MiniMax CN) | 官方 API (Bearer token) | 5h · weekly · monthly (=weekly×4.345) |
-| **OpenCode Go** | Browser cookie file + workspace ID | 5h · weekly · monthly |
+| **OpenCode Go** | Browser cookie file + workspace ID | 5h · weekly · monthly（已停用，见下） |
 | **Kimi Code** | API key (`api.kimi.com/coding/v1/usages`) | 5h · weekly · monthly（=月度余额，见下）· booster（=加速包花费） |
+| **GLM Coding Plan** (智谱) | API token，**支持多账号** | 5h · weekly · mcp_monthly · 订阅生命周期 |
+| **ChatGPT** (OpenAI) | **Google 账号登录**（OAuth 设备码，自动续期）或网页 cookie | 5h · weekly（无月度池，见下） |
+
+## GLM (智谱) Coding Plan — 多账号
+
+GLM 的每个订阅都是**独立账号**：各自的 token、档位（lite/pro/max）、额度池和续费日期。
+所以这里支持配置多个账号，**每个账号单独上报**，互不合并 —— 合并会让快撞上限的账号
+被健康账号的平均值掩盖。
+
+```bash
+# .env
+GLM_ENABLED=true
+GLM_ACCOUNTS=pro:<token1>,max:<token2>
+```
+
+`name` 会成为 provider 标签（`glm_pro` / `glm_max`）和 dashboard 图例，**换 token 时
+账号名不变**，dashboard 不用改。加第三个账号只需在 `.env` 里追加一段。
+
+### 接口契约（线上实测确认，2026-11-25）
+
+```
+GET https://open.bigmodel.cn/api/monitor/usage/quota/limit
+Authorization: <API token>          ← 裸 token，不需要 Bearer 前缀
+```
+
+国际版是 `https://api.z.ai/api/monitor/usage/quota/limit`，同样的路径和结构。
+
+响应：
+
+```json
+{"code": 200, "success": true,
+ "data": {"level": "pro", "limits": [
+   {"type": "CREDIT_LIMIT", "unit": 3, "number": 5,
+    "usage": 12000, "currentValue": 2849, "remaining": 9150,
+    "percentage": 23, "nextResetTime": 1795611347778},
+   {"type": "CREDIT_LIMIT", "unit": 6, "number": 1,
+    "usage": 60000, "currentValue": 2849, "remaining": 57150,
+    "percentage": 4,  "nextResetTime": 1796198143983}]}}
+```
+
+三个坑（都已在代码里处理）：
+
+1. **鉴权失败是 HTTP 200**，错误在 body 的 `code`/`success` 里。
+   `raise_for_status()` 根本看不到 —— 必须显式检查 body。
+2. **`percentage` 不可信**：服务端向下取整、且钳位在 100。实测有一个账号
+   `currentValue/usage = 140076/140000 = 100.05%`，接口报的是 `100`。
+   代码自己用 `currentValue / usage` 算，保留真实的超额。
+3. **`CREDIT_LIMIT` 和 `TOKENS_LIMIT` 都要认**（新旧套餐档位用不同的 type），
+   只认一个会让另一档的账号完全取不到数。
+
+窗口映射：
+
+| type | unit | 含义 |
+|---|---|---|
+| `CREDIT_LIMIT` / `TOKENS_LIMIT` | 3 | **5 小时**积分池 |
+| `CREDIT_LIMIT` / `TOKENS_LIMIT` | 6 | **每周**积分池 |
+| `TIME_LIMIT` | 5 | 月度 MCP 调用次数 → `mcp_monthly` |
+
+> ⚠️ GLM **没有「月度 token 额度」** —— 套餐只有 5 小时和每周两个积分池。
+> `TIME_LIMIT` 是 MCP 工具调用次数，单独作为 `mcp_monthly` 窗口，
+> **不会**被当成月度额度。
+
+### 订阅生命周期（独立于额度）
+
+额度接口只管额度，订阅续费是另一个接口：
+
+```
+GET https://open.bigmodel.cn/api/biz/subscription/list
+```
+
+返回档位名、有效期、`autoRenew`、续费日期、单价。这些**不是额度窗口**，
+单独上报为 `llm_subscription_*` 指标。
+
+> ⚠️ **额度用完会自动恢复，订阅到期不会。** 当前仅监控 `glm_max` 账号
+> （`glm_pro` 已停用下线，已从采集配置、本地历史库和 Grafana 看板中移除）。
+> 该账号实测 `autoRenew=0`（需要手动续费），到期日为 2027-02-18。
+> 告警规则 `GlmSubscriptionRenewalDue` 会在到期前 7 天提醒。
+
+### 当前实测数据
+
+| 账号 | 档位 | 5h | weekly | 订阅 | 续费 |
+|---|---|---|---|---|---|
+| `glm_max` | GLM Coding Max | 78.2% | **100.05%** | VALID, ¥2587.2/季 | 2027-02-18（84 天后） |
+
+## ChatGPT — Google 账号登录
+
+ChatGPT 没有独立的 API key 订阅额度查询接口，这里通过 OpenAI 官方 OAuth
+设备码登录（与 Codex CLI 同一套流程）获取 `access_token` + `refresh_token`，
+再请求 `GET https://chatgpt.com/backend-api/wham/usage` 查询限流额度。
+**全程不需要把 Google 密码交给脚本**：Google 登录发生在浏览器里。
+
+### 登录步骤（在部署 scraper 的机器上执行）
+
+```bash
+cd /path/to/llm_monitor
+python3 scripts/chatgpt_login.py        # 仅用 Python 标准库，无需 pip 安装依赖
+```
+
+终端会打印：
+
+```
+1. 在浏览器打开:  https://auth.openai.com/codex/device
+2. 点击「Continue with Google」，登录你的 Google 账号
+3. 输入验证码:    XXXX-XXXX
+```
+
+在**任意设备**的浏览器打开该链接 → 点 **Continue with Google** → 登录并授权 →
+输入终端上的验证码。脚本自动轮询完成登录，先用 `wham/usage` 验证 token 可用
+（校验失败不会写入文件），再写入 `cookie/chatgpt_auth.json`（Codex `auth.json`
+格式，权限 `0600`，含 `account_id` 与 `refresh_token`）。
+
+生效：
+
+```bash
+# 首次新增 provider 需重新构建镜像（之后仅重新登录只需 restart / force-recreate）
+docker compose up -d --build --force-recreate scraper
+```
+
+### Token 续期与只读挂载
+
+- 容器内 `cookie/` 是**只读挂载**（`:ro`），`data/` 可写。因此 provider 用
+  `refresh_token` 刷新后的新 token 会写入 `data/chatgpt_tokens.json`（默认路径
+  可通过 `CHATGPT_TOKEN_CACHE_FILE` 修改），不会尝试写 `cookie/`。
+- 只有 access_token 的 JWT `exp` 到期或接口返回 `401/403` 时才刷新 token，
+  避免不必要的 refresh_token 轮换触发 `refresh_token_reused` 吊销。
+- 重新运行 `scripts/chatgpt_login.py` 会更新 `cookie/chatgpt_auth.json` 的修改
+  时间，**新登录会立即覆盖旧缓存**，不用手动删缓存文件。
+
+### 额度窗口契约（只有 5h 和 weekly）
+
+```
+GET https://chatgpt.com/backend-api/wham/usage
+Authorization: Bearer <access_token>
+ChatGPT-Account-Id: <account_id>   # JWT 里自动提取，也可 CHATGPT_ACCOUNT_ID 指定
+```
+
+- 分类按 `limit_window_seconds` 判定（`< 172800` → `5h`，`>= 172800` → `weekly`），
+  不单纯按 `primary_window`/`secondary_window` 位置判断——部分套餐（如 Team）
+  只返回一个 weekly 池放在 `primary_window` 里，`secondary_window` 为 `null`，
+  此时只上报 `weekly`，`5h` 指标按契约显示 `-1`（不是 0%）。
+- **ChatGPT 没有月度 token 额度池**（`credits` 是按量付费余额），因此
+  `expected_windows("chatgpt")` 只有 `("5h", "weekly")`，绝不编造 `monthly`。
+- 同时兼容 `rate_limit` / `rate_limits`、`five_hour` / `weekly` 别名以及旧版
+  `percent_left`（自动换算为 `100 - percent_left`）与 `reset_time_ms`。
+
+### 备选导入方式
+
+| 场景 | 命令 / 配置 |
+|---|---|
+| 本机 Mac/PC 已用 Codex CLI 登录（Google） | `python3 scripts/chatgpt_login.py --from-codex ~/.codex/auth.json` |
+| 只用浏览器网页登录态（不推荐，约 30 天过期且不自动续期） | `python3 scripts/chatgpt_login.py --session-cookie - < cookies.txt`（也支持直接配 `cookie/chatgpt_cookie`） |
+| 临时直接给 access_token | `.env` 设 `CHATGPT_AUTH_TOKEN=...`（优先级最高） |
+| 容器访问 OpenAI 需代理 | `.env` 设 `CHATGPT_PROXY=http://host:7890`（或脚本加 `--proxy`） |
+
+网页 cookie 支持 Netscape 导出、原始 `Cookie:` 请求头和 Cookie-Editor JSON；
+NextAuth 分片 cookie（`.0`、`.1`）会按原名分别发送，不会被拼接损坏。
+
+## 停掉某个 provider
+
+每个 provider 都有一个独立的开关，设为 `false` 就完全停掉它——不发请求、不启动
+Playwright 浏览器、不产生 Telegram 失败告警：
+
+```bash
+# .env
+MINIMAXI_ENABLED=true
+OPENCODE_GO_ENABLED=false     # ← opencode_go 上游改版，暂时停掉
+KIMI_CODE_ENABLED=true
+GLM_ENABLED=true
+```
+
+改完 `docker compose up -d --force-recreate scraper` 生效（scraper 每次 tick 都重新读配置）。
+日志会写 `opencode_go: disabled via config, skipping`。
+
+**停用的 provider 不出现在 dashboard 上** —— 它的配额面板和状态面板都已移除，
+不会显示成红色 FAIL 让人误以为坏了。指标层面仍然可查：`llm_scraper_status = -1`
+（1=ok，0=故障，-1=停用），另外有 `llm_provider_enabled` 标记开关状态。
+
+> ⚠️ 停掉的 provider 不会触发任何告警。如果它本来就坏了，你也不会再收到 Telegram 通知，
+> 所以别用它来掩盖还没修的问题。
 
 ### Kimi 的两个"月度"不是一回事 ⚠️
 
@@ -83,25 +262,6 @@ kimi_code: booster spend CNY 70.19 of CNY 100.00 (70.19%), CNY 4.81 left in pack
 
 > `limit_month_code` 是月度池里属于 Code 的那一块，**不是**独立额度，不会被当成 monthly 窗口。
 
-## 停掉某个 provider
-
-每个 provider 都有一个独立的开关，设为 `false` 就完全停掉它——不发请求、不启动
-Playwright 浏览器、不产生 Telegram 失败告警：
-
-```bash
-# .env
-MINIMAXI_ENABLED=true
-OPENCODE_GO_ENABLED=false     # ← opencode_go 上游改版，暂时停掉
-KIMI_CODE_ENABLED=true
-```
-
-改完 `docker compose up -d --force-recreate scraper` 生效（scraper 每次 tick 都重新读配置）。
-日志会写 `opencode_go: disabled via config, skipping`，dashboard 上该 provider 的
-面板保持上一次的数值（这是预期行为——它是"停掉"，不是"坏了"）。
-
-> ⚠️ 停掉的 provider 不会触发任何告警。如果它本来就坏了，你也不会再收到 Telegram 通知，
-> 所以别用它来掩盖还没修的问题。
-
 ## 部署架构（双机）
 
 ```
@@ -163,13 +323,14 @@ llm_monitor/
 │   │   └── providers/
 │   │       ├── _base.py                     # Playwright 浏览器 session + cookie 解析
 │   │       ├── minimaxi.py                  # 官方 API（Bearer token）
-│   │       ├── opencode_go.py               # 抓包（auth cookie + workspace ID）
-│   │       └── kimi_code.py                 # Kimi Code Platform API（Bearer token）
-│   └── tests/                               # 60 个测试，<1 秒跑完
+│   │       ├── opencode_go.py               # 抓包（auth cookie + workspace ID）[已停用]
+│   │       ├── kimi_code.py                 # Kimi Code Platform API（Bearer token）
+│   │       └── glm.py                       # 智谱 GLM Coding Plan（多账号，API token）
+│   └── tests/                               # 122 个测试，<2 秒跑完
 │
 ├── grafana/                                 # ⭐ 部署到 .17 Grafana 的素材
 │   ├── dashboards/
-│   │   └── llm_monitor.json                 # 34 panel dashboard（uid=llm-monitor）
+│   │   └── llm_monitor.json                 # 32 panel dashboard（uid=llm-monitor）
 │   └── provisioning/
 │       ├── datasources/
 │       │   └── prometheus.yml               # 默认 datasource → localhost:9090
@@ -180,12 +341,14 @@ llm_monitor/
 │   └── prometheus.yml                       # .17 上的 prometheus 配置（加 pushgateway job）
 │
 ├── docs/
-│   ├── alerts.yml                           # Prometheus rule 格式（6 rules）参考
+│   ├── alerts.yml                           # Prometheus rule 格式（8 rules）参考
 │   └── alerting/
-│       └── full.yml                         # Grafana Unified Alerting provisioning（3 in 1）
+│       └── full.yml                         # Grafana Unified Alerting provisioning（3 in 1，10 rules）
 │
 └── scripts/
     ├── smoke_test.py                        # 不依赖外部服务的快速验证
+    ├── build_dashboard.py                   # 生成 dashboard JSON（别手改 JSON）
+    ├── deploy_dashboard.py                  # 推送到 .17 Grafana（自动改 datasource uid）
     └── prometheus_scrape.yml                # Prometheus scrape config 片段（备用）
 ```
 
@@ -211,7 +374,7 @@ docker compose up -d --build
 
 # 4. 验证
 docker logs -f llm-monitor-scraper
-# 应看到 "scrape tick done: 3/3 providers ok"
+# 应看到 "scrape tick done: 4/5 providers ok"（opencode_go 已停用）
 
 # 5. 验证 pushgateway 收到 metric
 curl -s http://localhost:9091/metrics | grep llm_quota_percent
@@ -309,6 +472,44 @@ curl -s -X POST -u admin:admin \
 
 ### 3.2 后续更新（dashboard JSON 改了之后）
 
+**dashboard JSON 是生成的，不要手改。** 改 `scripts/build_dashboard.py` 里的
+`GLM_ACCOUNTS` 或面板模板，然后：
+
+```bash
+# 1. 重新生成
+python scripts/build_dashboard.py
+
+# 2. 推送（脚本会自动把每个 panel 的 datasource uid 改成 .17 上的那个）
+python scripts/deploy_dashboard.py \
+    --url http://192.168.3.17:3000 --user admin --password admin
+```
+
+部署脚本会**复用 dashboard 当前正在用的 datasource uid**（而不是硬编码），
+避免把 panel 悄悄绑到另一个 Prometheus 上。
+
+#### 在 Grafana 界面上手工删过 panel？
+
+生成器读的是自己上一次的输出，所以界面上的改动会在下次生成时被覆盖。
+手工删除后要把改动同步回仓库：
+
+```bash
+# 1. 看线上有哪些 panel、仓库副本差在哪
+curl -s -u admin:admin http://192.168.3.17:3000/api/dashboards/uid/llm-monitor \
+  | jq '.dashboard.panels | map({id, title, type, gridPos})'
+
+# 2. 把要删掉的 panel id 加进 build_dashboard.py 的 REMOVED_IDS，
+#    然后重新生成 + 推送
+python scripts/build_dashboard.py
+python scripts/deploy_dashboard.py \
+    --url http://192.168.3.17:3000 --user admin --password admin
+```
+
+`REMOVED_IDS` 里的 id 会一直被排除，生成器因此是**幂等**的——跑几次结果都一样，
+不会越跑越多。布局按"band"从上到下累加 y 坐标，删掉一个 panel 后下面的会自动
+上移补位，不会留空洞。
+
+手工推送（不推荐，漏改 uid 会导致 "datasource not found"）：
+
 ```bash
 # 同样的覆盖 API，message 写新版本说明
 curl -s -X POST -u admin:admin \
@@ -330,9 +531,12 @@ curl -s -X POST -u admin:admin \
 # 列 dashboard（应包含 uid=llm-monitor）
 curl -s -u admin:admin 'http://192.168.3.17:3000/api/search?query=LLM&type=dash-db' | jq
 
-# 拉 panel 数量（应是 31）
+# 拉 panel 数量（应是 32）
 curl -s -u admin:admin 'http://192.168.3.17:3000/api/dashboards/uid/llm-monitor' \
   | jq '.dashboard.panels | length'
+
+# 确认 GLM 的指标真的到了（当前只有 glm_max，取决于 GLM_ACCOUNTS 配置的账号名）
+curl -s http://localhost:9091/metrics | grep llm_quota_percent | grep glm
 ```
 
 浏览器打开：`http://192.168.3.17:3000/d/llm-monitor/llm-monitor` （admin/admin）
@@ -380,11 +584,11 @@ curl -s -X PUT -u admin:admin \
      http://192.168.3.17:3000/api/v1/provisioning/policies
 ```
 
-**c) 创建 7 条 alert rules**（参考 `docs/alerts.yml`）：
+**c) 创建 10 条 alert rules**（参考 `docs/alerts.yml`）：
 
 `docs/alerts.yml` 是 Prometheus rule 格式；Grafana Managed Alerting 用的是不同格式（参考 `docs/alerting/full.yml` 末尾的 `groups.rules[]` 段）。
 
-⚠️ Grafana unified alerting 的 rule 用 JSON 格式定义（data + condition 两段），通过 `POST /api/v1/provisioning/alert-rules` 上传。**一个规则 = 一个 POST 请求**，7 条规则 = 7 次调用。
+⚠️ Grafana unified alerting 的 rule 用 JSON 格式定义（data + condition 两段），通过 `POST /api/v1/provisioning/alert-rules` 上传。**一个规则 = 一个 POST 请求**，10 条规则 = 10 次调用。
 
 或者**更简单**：用 `docs/alerting/full.yml` 一次性 provisioning（见下方方式 B）。
 
@@ -428,7 +632,7 @@ policies:
     repeat_interval: 1h
 ```
 
-`grafana/provisioning/alerting/rules.yaml`：参考 `docs/alerting/full.yml` 末尾的 `groups.rules[]` 段（很长，包含 7 条规则）。
+`grafana/provisioning/alerting/rules.yaml`：参考 `docs/alerting/full.yml` 末尾的 `groups.rules[]` 段（很长，包含 10 条规则）。
 
 **b) 把 3 个文件 scp 到 .17 grafana 容器内**：
 
@@ -485,10 +689,10 @@ push_to_gateway('pushgateway:9091', job='llm_monitor', registry=r)
 
 | 检查 | 命令 | 预期 |
 |---|---|---|
-| scraper 跑通 | `docker logs llm-monitor-scraper --tail 5` | `scrape tick done: 3/3 providers ok` |
+| scraper 跑通 | `docker logs llm-monitor-scraper --tail 5` | `scrape tick done: 4/5 providers ok` |
 | pushgateway 有 metric | `curl -s http://localhost:9091/metrics \| grep llm_quota_percent` | 9 个 `llm_quota_percent{provider=...,window=...}` 样本 |
 | prometheus 抓 pushgateway | `curl -s http://192.168.3.17:9090/api/v1/targets \| jq ...` | `pushgateway: up` |
-| grafana 渲染 dashboard | 浏览器打开 `http://192.168.3.17:3000/d/llm-monitor/llm-monitor` | 34 panel 都显示数字（非 "--"）|
+| grafana 渲染 dashboard | 浏览器打开 `http://192.168.3.17:3000/d/llm-monitor/llm-monitor` | 32 panel 都显示数字（非 "--"）|
 | alerting rules 已加载 | `curl -s -u admin:admin 'http://192.168.3.17:3000/api/v1/provisioning/alert-rules' \| jq '.[] \| length'` | `6` |
 | 模拟告警能 fire | 见 4.2 节 | telegram 收到 `Minimaxi5hCritical` |
 

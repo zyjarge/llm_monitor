@@ -23,6 +23,25 @@ class WindowQuota:
 
 
 @dataclass(frozen=True)
+class SubscriptionInfo:
+    """Subscription lifecycle facts for a provider that has a subscription.
+
+    Separate from the quota windows on purpose: a quota window says "how
+    much of the pool is used", this says "is the subscription still paid
+    for". A quota window resets on its own schedule; a subscription that
+    lapses does NOT come back — so they are different failure modes and
+    deserve different alerting.
+    """
+    tier: str = ""            # "GLM Coding Pro"
+    status: str = ""          # "VALID"
+    auto_renew: bool = False  # 0 = manual renewal, 1 = auto
+    renew_at: str = ""        # ISO date of the next renewal deadline
+    expires_in_seconds: float | None = None   # seconds until that deadline
+    price: float | None = None
+    billing_cycle: str = ""   # "monthly" | "quarterly"
+
+
+@dataclass(frozen=True)
 class ProviderResult:
     """Result of a single provider scrape."""
     provider: str                                    # "minimaxi" | "opencode_go" | "kimi_code"
@@ -30,6 +49,15 @@ class ProviderResult:
     windows: tuple[WindowQuota, ...]                 # 1..N windows
     success: bool = True
     error: str | None = None
+    # True when the provider was switched off via config rather than
+    # failing. A disabled provider is NOT broken — it must not be
+    # reported as a failure on the dashboard.
+    disabled: bool = False
+    # Subscription lifecycle facts, for providers that have a subscription
+    # (GLM). None for the others. This is deliberately NOT a quota window:
+    # a quota window recovers on its own schedule, a lapsed subscription
+    # does not.
+    subscription: SubscriptionInfo | None = None
     # Which upstream each window came from, when a provider has more than
     # one candidate source (kimi_code: membership API / Code API pools /
     # booster wallet). Keyed by window name, because different windows can
@@ -59,3 +87,34 @@ EXPECTED_WINDOWS: dict[str, tuple[str, ...]] = {
     # separately so the two are never confused.
     "kimi_code":    ("5h", "weekly", "monthly", "booster"),
 }
+
+# GLM accounts are dynamic — one provider per configured subscription
+# (glm_pro, glm_max, ...) — so they are matched by prefix rather than
+# being listed individually.
+#
+# GLM has NO monthly token pool: the plan grants a 5-hour and a weekly
+# credit window only. "mcp_monthly" is a COUNT of MCP/tool calls, a
+# different quantity from a token balance, so it is never called
+# "monthly" — the same separation kimi_code makes between "monthly" and
+# "booster".
+GLM_EXPECTED_WINDOWS: tuple[str, ...] = ("5h", "weekly", "mcp_monthly")
+
+# ChatGPT likewise has NO monthly token pool — only a 5-hour and a weekly
+# rate-limit window. Credits are pay-as-you-go balance, not a monthly pool,
+# so "monthly" is never listed or synthesized for chatgpt.
+CHATGPT_EXPECTED_WINDOWS: tuple[str, ...] = ("5h", "weekly")
+
+
+def expected_windows(provider: str) -> tuple[str, ...]:
+    """The windows a provider is expected to report.
+
+    Used to emit the -1 sentinel for a window that did not arrive, so
+    PromQL `absent()` can still detect it.
+    """
+    if provider in EXPECTED_WINDOWS:
+        return EXPECTED_WINDOWS[provider]
+    if provider.startswith("glm_"):
+        return GLM_EXPECTED_WINDOWS
+    if provider == "chatgpt":
+        return CHATGPT_EXPECTED_WINDOWS
+    return ()
