@@ -487,6 +487,19 @@ python scripts/deploy_dashboard.py \
 部署脚本会**复用 dashboard 当前正在用的 datasource uid**（而不是硬编码），
 避免把 panel 悄悄绑到另一个 Prometheus 上。
 
+#### GLM 与 ChatGPT 额度卡片并排布局
+
+`GLM (智谱) Coding Plan` 与 `ChatGPT (OpenAI)` 的额度区**并排放在同一组行**里，
+标题各占一半宽度（各 12 列）：
+
+- 左半（`x=0..11`）：`GLM (智谱) Coding Plan` 标题（`w=12`）→ 下方 5h 与 Weekly
+  仪表盘并排（各 `w=6`）→ 再下方各自的 `↻` 倒计时条（各 `w=6`）。
+- 右半（`x=12..23`）：`ChatGPT (OpenAI)` 标题（`w=12`）→ 下方 5h 与 Weekly
+  仪表盘并排（各 `w=6`）→ 再下方各自的 `↻` 倒计时条（各 `w=6`）。
+
+两侧的订阅状态（GLM `订阅`）和使用率曲线仍在下方 Quota % 曲线区展示。
+实现见 `scripts/build_dashboard.py` 的 `place_side_by_side(glm_bands, chatgpt_bands, 12, 12)`。
+
 #### 到期时间卡片（`↻`）的格式与动态底色
 
 所有厂商的 `↻` 卡片统一在**单个数值区域**显示剩余时间，底色按剩余时长分三档动态变化：

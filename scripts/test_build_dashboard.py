@@ -52,12 +52,13 @@ def test_chatgpt_panels_present_with_5h_weekly_and_no_monthly(builder):
     assert 'llm_scraper_status{provider="chatgpt"}' in exprs
     assert not any('provider="chatgpt"' in e and 'window="monthly"' in e for e in exprs)
 
-    # The 5h and weekly gauges sit side by side at half width each.
+    # Inside ChatGPT's half-width (12-col) block, the 5h and weekly gauges
+    # sit side by side at 6 columns each.
     gauges = [p for p in chatgpt_panels if p["type"] == "gauge"]
     assert len(gauges) == 2
     for g in gauges:
         assert g["fieldConfig"]["defaults"]["max"] == 100
-        assert g["gridPos"]["w"] == 12
+        assert g["gridPos"]["w"] == 6
 
 
 def _apply_reset_mappings(panel: dict, seconds: int) -> tuple[str, str]:
@@ -170,14 +171,28 @@ def test_chatgpt_status_in_status_row_and_usage_in_quota_section(builder):
     assert sorted(p["gridPos"]["x"] for p in curves) == [0, 6, 12, 18]
     assert all(p["gridPos"]["w"] == 6 for p in curves)
 
-    # 3) ChatGPT provider block between header 700 and Quota row 101 has only
-    # its header, 2 gauges and 2 reset countdowns.
-    chatgpt_y = top_by_id[700]["gridPos"]["y"]
-    chatgpt_block = [
+    # 3) GLM and ChatGPT quota blocks share rows: GLM on left 12 cols, ChatGPT
+    # on right 12 cols, each with a half-width header, 2 gauges and 2 resets.
+    assert top_by_id[600]["gridPos"] == {"x": 0, "y": top_by_id[600]["gridPos"]["y"], "w": 12, "h": 2}
+    assert top_by_id[700]["gridPos"] == {"x": 12, "y": top_by_id[600]["gridPos"]["y"], "w": 12, "h": 2}
+
+    header_y = top_by_id[600]["gridPos"]["y"]
+    expected_grid = {
+        600: (0, header_y, 12), 700: (12, header_y, 12),
+        601: (0, header_y + 2, 6), 602: (6, header_y + 2, 6),
+        701: (12, header_y + 2, 6), 702: (18, header_y + 2, 6),
+        603: (0, header_y + 9, 6), 604: (6, header_y + 9, 6),
+        704: (12, header_y + 9, 6), 705: (18, header_y + 9, 6),
+    }
+    for pid, (x, y, w) in expected_grid.items():
+        gp = top_by_id[pid]["gridPos"]
+        assert (gp["x"], gp["y"], gp["w"]) == (x, y, w), (pid, gp)
+
+    combined_block = [
         p for p in top
-        if chatgpt_y <= p["gridPos"]["y"] < quota_row["gridPos"]["y"]
+        if header_y <= p["gridPos"]["y"] < quota_row["gridPos"]["y"]
     ]
-    assert sorted(p["id"] for p in chatgpt_block) == [700, 701, 702, 704, 705]
+    assert sorted(p["id"] for p in combined_block) == sorted(expected_grid)
 
 
 def test_generator_is_idempotent(builder):

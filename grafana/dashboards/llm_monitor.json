@@ -1157,13 +1157,32 @@
       },
       "gridPos": {
         "h": 2,
-        "w": 24,
+        "w": 12,
         "x": 0,
         "y": 25
       },
       "options": {
         "mode": "markdown",
         "content": "<div style=\"text-align:center;font-size:24px;font-weight:700;background:#6495ED;border-radius:6px;padding:4px 0;color:#ffffff;font-family:sans-serif;\">GLM (智谱) Coding Plan</div>"
+      }
+    },
+    {
+      "id": 700,
+      "title": "",
+      "type": "text",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "aejrdo9v8hz40c"
+      },
+      "gridPos": {
+        "h": 2,
+        "w": 12,
+        "x": 12,
+        "y": 25
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "<div style=\"text-align:center;font-size:24px;font-weight:700;background:#6495ED;border-radius:6px;padding:4px 0;color:#ffffff;font-family:sans-serif;\">ChatGPT (OpenAI)</div>"
       }
     },
     {
@@ -1177,7 +1196,7 @@
       "maxDataPoints": 100,
       "gridPos": {
         "h": 7,
-        "w": 12,
+        "w": 6,
         "x": 0,
         "y": 27
       },
@@ -1238,8 +1257,8 @@
       "maxDataPoints": 100,
       "gridPos": {
         "h": 7,
-        "w": 12,
-        "x": 12,
+        "w": 6,
+        "x": 6,
         "y": 27
       },
       "options": {
@@ -1289,6 +1308,128 @@
       ]
     },
     {
+      "id": 701,
+      "title": "chatgpt — 5-hour",
+      "type": "gauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "aejrdo9v8hz40c"
+      },
+      "maxDataPoints": 100,
+      "gridPos": {
+        "h": 7,
+        "w": 6,
+        "x": 12,
+        "y": 27
+      },
+      "options": {
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true,
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 100,
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "llm_quota_percent{provider=\"chatgpt\",window=\"5h\"}",
+          "legendFormat": "chatgpt — 5-hour",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 702,
+      "title": "chatgpt — Weekly",
+      "type": "gauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "aejrdo9v8hz40c"
+      },
+      "maxDataPoints": 100,
+      "gridPos": {
+        "h": 7,
+        "w": 6,
+        "x": 18,
+        "y": 27
+      },
+      "options": {
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true,
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 100,
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "llm_quota_percent{provider=\"chatgpt\",window=\"weekly\"}",
+          "legendFormat": "chatgpt — Weekly",
+          "refId": "A"
+        }
+      ]
+    },
+    {
       "id": 603,
       "title": "↻",
       "description": "glm_max 5-hour reset 剩余时间（<1小时红 / 1~24小时橙 / ≥1天绿，<1分钟灰；如 2天5小时10分 / 5小时10分 / 5分钟）",
@@ -1299,7 +1440,7 @@
       },
       "gridPos": {
         "h": 3,
-        "w": 12,
+        "w": 6,
         "x": 0,
         "y": 34
       },
@@ -1415,8 +1556,8 @@
       },
       "gridPos": {
         "h": 3,
-        "w": 12,
-        "x": 12,
+        "w": 6,
+        "x": 6,
         "y": 34
       },
       "fieldConfig": {
@@ -1521,147 +1662,6 @@
       ]
     },
     {
-      "id": 700,
-      "title": "",
-      "type": "text",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "aejrdo9v8hz40c"
-      },
-      "gridPos": {
-        "h": 2,
-        "w": 24,
-        "x": 0,
-        "y": 37
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "<div style=\"text-align:center;font-size:24px;font-weight:700;background:#6495ED;border-radius:6px;padding:4px 0;color:#ffffff;font-family:sans-serif;\">ChatGPT (OpenAI)</div>"
-      }
-    },
-    {
-      "id": 701,
-      "title": "chatgpt — 5-hour",
-      "type": "gauge",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "aejrdo9v8hz40c"
-      },
-      "maxDataPoints": 100,
-      "gridPos": {
-        "h": 7,
-        "w": 12,
-        "x": 0,
-        "y": 39
-      },
-      "options": {
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "showThresholdLabels": false,
-        "showThresholdMarkers": true,
-        "textMode": "value_and_name"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "min": 0,
-          "max": 100,
-          "unit": "percent",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 80
-              },
-              {
-                "color": "red",
-                "value": 95
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "expr": "llm_quota_percent{provider=\"chatgpt\",window=\"5h\"}",
-          "legendFormat": "chatgpt — 5-hour",
-          "refId": "A"
-        }
-      ]
-    },
-    {
-      "id": 702,
-      "title": "chatgpt — Weekly",
-      "type": "gauge",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "aejrdo9v8hz40c"
-      },
-      "maxDataPoints": 100,
-      "gridPos": {
-        "h": 7,
-        "w": 12,
-        "x": 12,
-        "y": 39
-      },
-      "options": {
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "showThresholdLabels": false,
-        "showThresholdMarkers": true,
-        "textMode": "value_and_name"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "min": 0,
-          "max": 100,
-          "unit": "percent",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 80
-              },
-              {
-                "color": "red",
-                "value": 95
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "expr": "llm_quota_percent{provider=\"chatgpt\",window=\"weekly\"}",
-          "legendFormat": "chatgpt — Weekly",
-          "refId": "A"
-        }
-      ]
-    },
-    {
       "id": 704,
       "title": "↻",
       "description": "chatgpt 5-hour reset 剩余时间（<1小时红 / 1~24小时橙 / ≥1天绿，<1分钟灰；如 2天5小时10分 / 5小时10分 / 5分钟）",
@@ -1672,9 +1672,9 @@
       },
       "gridPos": {
         "h": 3,
-        "w": 12,
-        "x": 0,
-        "y": 46
+        "w": 6,
+        "x": 12,
+        "y": 34
       },
       "fieldConfig": {
         "defaults": {
@@ -1788,9 +1788,9 @@
       },
       "gridPos": {
         "h": 3,
-        "w": 12,
-        "x": 12,
-        "y": 46
+        "w": 6,
+        "x": 18,
+        "y": 34
       },
       "fieldConfig": {
         "defaults": {
@@ -1900,7 +1900,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 49
+        "y": 37
       },
       "collapsed": false,
       "id": 101,
@@ -1918,7 +1918,7 @@
         "h": 4,
         "w": 24,
         "x": 0,
-        "y": 50
+        "y": 38
       },
       "fieldConfig": {
         "defaults": {
@@ -1984,7 +1984,7 @@
         "h": 8,
         "w": 6,
         "x": 0,
-        "y": 54
+        "y": 42
       },
       "options": {
         "legend": {
@@ -2052,7 +2052,7 @@
         "h": 8,
         "w": 6,
         "x": 6,
-        "y": 54
+        "y": 42
       },
       "options": {
         "legend": {
@@ -2120,7 +2120,7 @@
         "h": 8,
         "w": 6,
         "x": 12,
-        "y": 54
+        "y": 42
       },
       "options": {
         "legend": {
@@ -2188,7 +2188,7 @@
         "h": 8,
         "w": 6,
         "x": 18,
-        "y": 54
+        "y": 42
       },
       "options": {
         "legend": {
@@ -2251,7 +2251,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 62
+        "y": 50
       },
       "collapsed": true,
       "id": 100,

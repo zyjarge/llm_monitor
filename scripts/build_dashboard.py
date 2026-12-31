@@ -605,14 +605,44 @@ def build() -> dict:
     place([by_id[206], by_id[207], by_id[208]], 8)
     place([by_id[306], by_id[307], by_id[308]], 8)
 
-    # The GLM block: gauges and reset counters. Widths scale with the
-    # number of accounts so removing an account never leaves a hole.
-    for band in glm_bands:
-        place(band, band_width(len(band)))
+    def _place_in_band(band: list[dict], start_x: int, col_w: int, band_y: int) -> int:
+        """Place `band` horizontally inside [start_x, start_x + col_w) at band_y.
 
-    # The ChatGPT block: header, gauges and reset counters only.
-    for band in chatgpt_bands:
-        place(band, band_width(len(band)))
+        Returns the vertical space consumed by the band.
+        """
+        if not band:
+            return 0
+        base, extra = divmod(col_w, len(band))
+        x = start_x
+        for i, p in enumerate(band):
+            w = base + (1 if i < extra else 0)
+            p["gridPos"].update({"x": x, "y": band_y, "w": w})
+            x += w
+        out_panels.extend(band)
+        return max(p["gridPos"]["h"] for p in band)
+
+    def place_side_by_side(left_bands: list[list[dict]], right_bands: list[list[dict]],
+                          left_w: int = 12, right_w: int = 12) -> None:
+        """Stack left_bands in [0, left_w) and right_bands in [left_w, left_w + right_w).
+
+        Band i on both sides shares the same top y; the next pair of bands
+        starts below the taller one of the two.
+        """
+        nonlocal y
+        left_y = right_y = y
+        for i in range(max(len(left_bands), len(right_bands))):
+            lh = _place_in_band(left_bands[i], 0, left_w, left_y) if i < len(left_bands) else 0
+            rh = _place_in_band(right_bands[i], left_w, right_w, right_y) if i < len(right_bands) else 0
+            step = max(lh, rh)
+            left_y += step
+            right_y += step
+        y = max(left_y, right_y)
+
+    # GLM and ChatGPT quota blocks sit side by side on the same rows: GLM
+    # owns the left half (cols 0..11) and ChatGPT the right half (cols 12..23).
+    # Each half's title banner takes 12 columns, and its gauges and reset
+    # counters are scaled into its 12-column half (w=6 each for 2 windows).
+    place_side_by_side(glm_bands, chatgpt_bands, left_w=12, right_w=12)
 
     # One usage curve per provider, side by side, with the GLM
     # subscriptions above them.
