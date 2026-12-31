@@ -246,7 +246,7 @@
     {
       "id": 300,
       "title": "↻",
-      "description": "minimaxi 5-hour reset 剩余时间（如 2天5小时10分 / 5小时10分 / 5分钟）",
+      "description": "minimaxi 5-hour reset 剩余时间（<1小时红 / 1~24小时橙 / ≥1天绿，<1分钟灰；如 2天5小时10分 / 5小时10分 / 5分钟）",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -266,9 +266,20 @@
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
+                "pattern": "/^10000000$/",
                 "result": {
-                  "text": "$1天$2小时$3分"
+                  "text": "0分钟",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "/^100000(?!00)0*(\\d{1,2})$/",
+                "result": {
+                  "text": "$1分钟",
+                  "color": "red"
                 }
               }
             },
@@ -277,16 +288,18 @@
               "options": {
                 "pattern": "/^1000(?!00)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1小时$2分"
+                  "text": "$1小时$2分",
+                  "color": "orange"
                 }
               }
             },
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1000000*(\\d{1,2})$/",
+                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1分钟"
+                  "text": "$1天$2小时$3分",
+                  "color": "green"
                 }
               }
             }
@@ -295,8 +308,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "gray",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
             ]
           }
@@ -336,7 +353,7 @@
       },
       "targets": [
         {
-          "expr": "10000000 + floor((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"5h\"}) / 86400) * 10000 + floor(((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"5h\"}) % 86400) / 3600) * 100 + floor(((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"5h\"}) % 3600) / 60)",
+          "expr": "10000000 + floor(clamp_min((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"5h\"}), 0) / 86400) * 10000 + floor((clamp_min((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"5h\"}), 0) % 86400) / 3600) * 100 + floor((clamp_min((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"5h\"}), 0) % 3600) / 60)",
           "legendFormat": "reset_value",
           "refId": "A"
         }
@@ -345,7 +362,7 @@
     {
       "id": 301,
       "title": "↻",
-      "description": "minimaxi Weekly reset 剩余时间（如 2天5小时10分 / 5小时10分 / 5分钟）",
+      "description": "minimaxi Weekly reset 剩余时间（<1小时红 / 1~24小时橙 / ≥1天绿，<1分钟灰；如 2天5小时10分 / 5小时10分 / 5分钟）",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -365,9 +382,20 @@
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
+                "pattern": "/^10000000$/",
                 "result": {
-                  "text": "$1天$2小时$3分"
+                  "text": "0分钟",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "/^100000(?!00)0*(\\d{1,2})$/",
+                "result": {
+                  "text": "$1分钟",
+                  "color": "red"
                 }
               }
             },
@@ -376,16 +404,18 @@
               "options": {
                 "pattern": "/^1000(?!00)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1小时$2分"
+                  "text": "$1小时$2分",
+                  "color": "orange"
                 }
               }
             },
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1000000*(\\d{1,2})$/",
+                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1分钟"
+                  "text": "$1天$2小时$3分",
+                  "color": "green"
                 }
               }
             }
@@ -394,8 +424,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "gray",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
             ]
           }
@@ -435,7 +469,7 @@
       },
       "targets": [
         {
-          "expr": "10000000 + floor((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"weekly\"}) / 86400) * 10000 + floor(((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"weekly\"}) % 86400) / 3600) * 100 + floor(((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"weekly\"}) % 3600) / 60)",
+          "expr": "10000000 + floor(clamp_min((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"weekly\"}), 0) / 86400) * 10000 + floor((clamp_min((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"weekly\"}), 0) % 86400) / 3600) * 100 + floor((clamp_min((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"weekly\"}), 0) % 3600) / 60)",
           "legendFormat": "reset_value",
           "refId": "A"
         }
@@ -444,7 +478,7 @@
     {
       "id": 302,
       "title": "↻",
-      "description": "minimaxi Monthly reset 剩余时间（如 2天5小时10分 / 5小时10分 / 5分钟）",
+      "description": "minimaxi Monthly reset 剩余时间（<1小时红 / 1~24小时橙 / ≥1天绿，<1分钟灰；如 2天5小时10分 / 5小时10分 / 5分钟）",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -464,9 +498,20 @@
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
+                "pattern": "/^10000000$/",
                 "result": {
-                  "text": "$1天$2小时$3分"
+                  "text": "0分钟",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "/^100000(?!00)0*(\\d{1,2})$/",
+                "result": {
+                  "text": "$1分钟",
+                  "color": "red"
                 }
               }
             },
@@ -475,16 +520,18 @@
               "options": {
                 "pattern": "/^1000(?!00)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1小时$2分"
+                  "text": "$1小时$2分",
+                  "color": "orange"
                 }
               }
             },
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1000000*(\\d{1,2})$/",
+                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1分钟"
+                  "text": "$1天$2小时$3分",
+                  "color": "green"
                 }
               }
             }
@@ -493,8 +540,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "gray",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
             ]
           }
@@ -534,7 +585,7 @@
       },
       "targets": [
         {
-          "expr": "10000000 + floor((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"monthly\"}) / 86400) * 10000 + floor(((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"monthly\"}) % 86400) / 3600) * 100 + floor(((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"monthly\"}) % 3600) / 60)",
+          "expr": "10000000 + floor(clamp_min((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"monthly\"}), 0) / 86400) * 10000 + floor((clamp_min((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"monthly\"}), 0) % 86400) / 3600) * 100 + floor((clamp_min((llm_quota_reset_seconds{provider=\"minimaxi\",window=\"monthly\"}), 0) % 3600) / 60)",
           "legendFormat": "reset_value",
           "refId": "A"
         }
@@ -751,7 +802,7 @@
     {
       "id": 306,
       "title": "↻",
-      "description": "kimi_code 5-hour reset 剩余时间（如 2天5小时10分 / 5小时10分 / 5分钟）",
+      "description": "kimi_code 5-hour reset 剩余时间（<1小时红 / 1~24小时橙 / ≥1天绿，<1分钟灰；如 2天5小时10分 / 5小时10分 / 5分钟）",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -771,9 +822,20 @@
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
+                "pattern": "/^10000000$/",
                 "result": {
-                  "text": "$1天$2小时$3分"
+                  "text": "0分钟",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "/^100000(?!00)0*(\\d{1,2})$/",
+                "result": {
+                  "text": "$1分钟",
+                  "color": "red"
                 }
               }
             },
@@ -782,16 +844,18 @@
               "options": {
                 "pattern": "/^1000(?!00)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1小时$2分"
+                  "text": "$1小时$2分",
+                  "color": "orange"
                 }
               }
             },
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1000000*(\\d{1,2})$/",
+                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1分钟"
+                  "text": "$1天$2小时$3分",
+                  "color": "green"
                 }
               }
             }
@@ -800,8 +864,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "gray",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
             ]
           }
@@ -841,7 +909,7 @@
       },
       "targets": [
         {
-          "expr": "10000000 + floor((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"5h\"}) / 86400) * 10000 + floor(((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"5h\"}) % 86400) / 3600) * 100 + floor(((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"5h\"}) % 3600) / 60)",
+          "expr": "10000000 + floor(clamp_min((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"5h\"}), 0) / 86400) * 10000 + floor((clamp_min((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"5h\"}), 0) % 86400) / 3600) * 100 + floor((clamp_min((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"5h\"}), 0) % 3600) / 60)",
           "legendFormat": "reset_value",
           "refId": "A"
         }
@@ -850,7 +918,7 @@
     {
       "id": 307,
       "title": "↻",
-      "description": "kimi_code Weekly reset 剩余时间（如 2天5小时10分 / 5小时10分 / 5分钟）",
+      "description": "kimi_code Weekly reset 剩余时间（<1小时红 / 1~24小时橙 / ≥1天绿，<1分钟灰；如 2天5小时10分 / 5小时10分 / 5分钟）",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -870,9 +938,20 @@
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
+                "pattern": "/^10000000$/",
                 "result": {
-                  "text": "$1天$2小时$3分"
+                  "text": "0分钟",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "/^100000(?!00)0*(\\d{1,2})$/",
+                "result": {
+                  "text": "$1分钟",
+                  "color": "red"
                 }
               }
             },
@@ -881,16 +960,18 @@
               "options": {
                 "pattern": "/^1000(?!00)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1小时$2分"
+                  "text": "$1小时$2分",
+                  "color": "orange"
                 }
               }
             },
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1000000*(\\d{1,2})$/",
+                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1分钟"
+                  "text": "$1天$2小时$3分",
+                  "color": "green"
                 }
               }
             }
@@ -899,8 +980,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "gray",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
             ]
           }
@@ -940,7 +1025,7 @@
       },
       "targets": [
         {
-          "expr": "10000000 + floor((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"weekly\"}) / 86400) * 10000 + floor(((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"weekly\"}) % 86400) / 3600) * 100 + floor(((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"weekly\"}) % 3600) / 60)",
+          "expr": "10000000 + floor(clamp_min((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"weekly\"}), 0) / 86400) * 10000 + floor((clamp_min((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"weekly\"}), 0) % 86400) / 3600) * 100 + floor((clamp_min((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"weekly\"}), 0) % 3600) / 60)",
           "legendFormat": "reset_value",
           "refId": "A"
         }
@@ -949,7 +1034,7 @@
     {
       "id": 308,
       "title": "↻",
-      "description": "kimi_code Monthly reset 剩余时间（如 2天5小时10分 / 5小时10分 / 5分钟）",
+      "description": "kimi_code Monthly reset 剩余时间（<1小时红 / 1~24小时橙 / ≥1天绿，<1分钟灰；如 2天5小时10分 / 5小时10分 / 5分钟）",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -969,9 +1054,20 @@
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
+                "pattern": "/^10000000$/",
                 "result": {
-                  "text": "$1天$2小时$3分"
+                  "text": "0分钟",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "/^100000(?!00)0*(\\d{1,2})$/",
+                "result": {
+                  "text": "$1分钟",
+                  "color": "red"
                 }
               }
             },
@@ -980,16 +1076,18 @@
               "options": {
                 "pattern": "/^1000(?!00)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1小时$2分"
+                  "text": "$1小时$2分",
+                  "color": "orange"
                 }
               }
             },
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1000000*(\\d{1,2})$/",
+                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1分钟"
+                  "text": "$1天$2小时$3分",
+                  "color": "green"
                 }
               }
             }
@@ -998,8 +1096,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "gray",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
             ]
           }
@@ -1039,7 +1141,7 @@
       },
       "targets": [
         {
-          "expr": "10000000 + floor((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"monthly\"}) / 86400) * 10000 + floor(((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"monthly\"}) % 86400) / 3600) * 100 + floor(((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"monthly\"}) % 3600) / 60)",
+          "expr": "10000000 + floor(clamp_min((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"monthly\"}), 0) / 86400) * 10000 + floor((clamp_min((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"monthly\"}), 0) % 86400) / 3600) * 100 + floor((clamp_min((llm_quota_reset_seconds{provider=\"kimi_code\",window=\"monthly\"}), 0) % 3600) / 60)",
           "legendFormat": "reset_value",
           "refId": "A"
         }
@@ -1189,7 +1291,7 @@
     {
       "id": 603,
       "title": "↻",
-      "description": "glm_max 5-hour reset 剩余时间（如 2天5小时10分 / 5小时10分 / 5分钟）",
+      "description": "glm_max 5-hour reset 剩余时间（<1小时红 / 1~24小时橙 / ≥1天绿，<1分钟灰；如 2天5小时10分 / 5小时10分 / 5分钟）",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -1209,9 +1311,20 @@
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
+                "pattern": "/^10000000$/",
                 "result": {
-                  "text": "$1天$2小时$3分"
+                  "text": "0分钟",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "/^100000(?!00)0*(\\d{1,2})$/",
+                "result": {
+                  "text": "$1分钟",
+                  "color": "red"
                 }
               }
             },
@@ -1220,16 +1333,18 @@
               "options": {
                 "pattern": "/^1000(?!00)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1小时$2分"
+                  "text": "$1小时$2分",
+                  "color": "orange"
                 }
               }
             },
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1000000*(\\d{1,2})$/",
+                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1分钟"
+                  "text": "$1天$2小时$3分",
+                  "color": "green"
                 }
               }
             }
@@ -1238,8 +1353,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "gray",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
             ]
           }
@@ -1279,7 +1398,7 @@
       },
       "targets": [
         {
-          "expr": "10000000 + floor((llm_quota_reset_seconds{provider=\"glm_max\",window=\"5h\"}) / 86400) * 10000 + floor(((llm_quota_reset_seconds{provider=\"glm_max\",window=\"5h\"}) % 86400) / 3600) * 100 + floor(((llm_quota_reset_seconds{provider=\"glm_max\",window=\"5h\"}) % 3600) / 60)",
+          "expr": "10000000 + floor(clamp_min((llm_quota_reset_seconds{provider=\"glm_max\",window=\"5h\"}), 0) / 86400) * 10000 + floor((clamp_min((llm_quota_reset_seconds{provider=\"glm_max\",window=\"5h\"}), 0) % 86400) / 3600) * 100 + floor((clamp_min((llm_quota_reset_seconds{provider=\"glm_max\",window=\"5h\"}), 0) % 3600) / 60)",
           "legendFormat": "reset_value",
           "refId": "A"
         }
@@ -1288,7 +1407,7 @@
     {
       "id": 604,
       "title": "↻",
-      "description": "glm_max Weekly reset 剩余时间（如 2天5小时10分 / 5小时10分 / 5分钟）",
+      "description": "glm_max Weekly reset 剩余时间（<1小时红 / 1~24小时橙 / ≥1天绿，<1分钟灰；如 2天5小时10分 / 5小时10分 / 5分钟）",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -1308,9 +1427,20 @@
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
+                "pattern": "/^10000000$/",
                 "result": {
-                  "text": "$1天$2小时$3分"
+                  "text": "0分钟",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "/^100000(?!00)0*(\\d{1,2})$/",
+                "result": {
+                  "text": "$1分钟",
+                  "color": "red"
                 }
               }
             },
@@ -1319,16 +1449,18 @@
               "options": {
                 "pattern": "/^1000(?!00)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1小时$2分"
+                  "text": "$1小时$2分",
+                  "color": "orange"
                 }
               }
             },
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1000000*(\\d{1,2})$/",
+                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1分钟"
+                  "text": "$1天$2小时$3分",
+                  "color": "green"
                 }
               }
             }
@@ -1337,8 +1469,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "gray",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
             ]
           }
@@ -1378,7 +1514,7 @@
       },
       "targets": [
         {
-          "expr": "10000000 + floor((llm_quota_reset_seconds{provider=\"glm_max\",window=\"weekly\"}) / 86400) * 10000 + floor(((llm_quota_reset_seconds{provider=\"glm_max\",window=\"weekly\"}) % 86400) / 3600) * 100 + floor(((llm_quota_reset_seconds{provider=\"glm_max\",window=\"weekly\"}) % 3600) / 60)",
+          "expr": "10000000 + floor(clamp_min((llm_quota_reset_seconds{provider=\"glm_max\",window=\"weekly\"}), 0) / 86400) * 10000 + floor((clamp_min((llm_quota_reset_seconds{provider=\"glm_max\",window=\"weekly\"}), 0) % 86400) / 3600) * 100 + floor((clamp_min((llm_quota_reset_seconds{provider=\"glm_max\",window=\"weekly\"}), 0) % 3600) / 60)",
           "legendFormat": "reset_value",
           "refId": "A"
         }
@@ -1528,7 +1664,7 @@
     {
       "id": 704,
       "title": "↻",
-      "description": "chatgpt 5-hour reset 剩余时间（如 2天5小时10分 / 5小时10分 / 5分钟）",
+      "description": "chatgpt 5-hour reset 剩余时间（<1小时红 / 1~24小时橙 / ≥1天绿，<1分钟灰；如 2天5小时10分 / 5小时10分 / 5分钟）",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -1548,9 +1684,20 @@
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
+                "pattern": "/^10000000$/",
                 "result": {
-                  "text": "$1天$2小时$3分"
+                  "text": "0分钟",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "/^100000(?!00)0*(\\d{1,2})$/",
+                "result": {
+                  "text": "$1分钟",
+                  "color": "red"
                 }
               }
             },
@@ -1559,16 +1706,18 @@
               "options": {
                 "pattern": "/^1000(?!00)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1小时$2分"
+                  "text": "$1小时$2分",
+                  "color": "orange"
                 }
               }
             },
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1000000*(\\d{1,2})$/",
+                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1分钟"
+                  "text": "$1天$2小时$3分",
+                  "color": "green"
                 }
               }
             }
@@ -1577,8 +1726,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "gray",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
             ]
           }
@@ -1618,7 +1771,7 @@
       },
       "targets": [
         {
-          "expr": "10000000 + floor((llm_quota_reset_seconds{provider=\"chatgpt\",window=\"5h\"}) / 86400) * 10000 + floor(((llm_quota_reset_seconds{provider=\"chatgpt\",window=\"5h\"}) % 86400) / 3600) * 100 + floor(((llm_quota_reset_seconds{provider=\"chatgpt\",window=\"5h\"}) % 3600) / 60)",
+          "expr": "10000000 + floor(clamp_min((llm_quota_reset_seconds{provider=\"chatgpt\",window=\"5h\"}), 0) / 86400) * 10000 + floor((clamp_min((llm_quota_reset_seconds{provider=\"chatgpt\",window=\"5h\"}), 0) % 86400) / 3600) * 100 + floor((clamp_min((llm_quota_reset_seconds{provider=\"chatgpt\",window=\"5h\"}), 0) % 3600) / 60)",
           "legendFormat": "reset_value",
           "refId": "A"
         }
@@ -1627,7 +1780,7 @@
     {
       "id": 705,
       "title": "↻",
-      "description": "chatgpt Weekly reset 剩余时间（如 2天5小时10分 / 5小时10分 / 5分钟）",
+      "description": "chatgpt Weekly reset 剩余时间（<1小时红 / 1~24小时橙 / ≥1天绿，<1分钟灰；如 2天5小时10分 / 5小时10分 / 5分钟）",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -1647,9 +1800,20 @@
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
+                "pattern": "/^10000000$/",
                 "result": {
-                  "text": "$1天$2小时$3分"
+                  "text": "0分钟",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "/^100000(?!00)0*(\\d{1,2})$/",
+                "result": {
+                  "text": "$1分钟",
+                  "color": "red"
                 }
               }
             },
@@ -1658,16 +1822,18 @@
               "options": {
                 "pattern": "/^1000(?!00)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1小时$2分"
+                  "text": "$1小时$2分",
+                  "color": "orange"
                 }
               }
             },
             {
               "type": "regex",
               "options": {
-                "pattern": "/^1000000*(\\d{1,2})$/",
+                "pattern": "/^1(?!000)0*(\\d{1,3})(?=\\d{4}$)0*(\\d{1,2})(?=\\d{2}$)0*(\\d{1,2})$/",
                 "result": {
-                  "text": "$1分钟"
+                  "text": "$1天$2小时$3分",
+                  "color": "green"
                 }
               }
             }
@@ -1676,8 +1842,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "gray",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
             ]
           }
@@ -1717,7 +1887,7 @@
       },
       "targets": [
         {
-          "expr": "10000000 + floor((llm_quota_reset_seconds{provider=\"chatgpt\",window=\"weekly\"}) / 86400) * 10000 + floor(((llm_quota_reset_seconds{provider=\"chatgpt\",window=\"weekly\"}) % 86400) / 3600) * 100 + floor(((llm_quota_reset_seconds{provider=\"chatgpt\",window=\"weekly\"}) % 3600) / 60)",
+          "expr": "10000000 + floor(clamp_min((llm_quota_reset_seconds{provider=\"chatgpt\",window=\"weekly\"}), 0) / 86400) * 10000 + floor((clamp_min((llm_quota_reset_seconds{provider=\"chatgpt\",window=\"weekly\"}), 0) % 86400) / 3600) * 100 + floor((clamp_min((llm_quota_reset_seconds{provider=\"chatgpt\",window=\"weekly\"}), 0) % 3600) / 60)",
           "legendFormat": "reset_value",
           "refId": "A"
         }

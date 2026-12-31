@@ -84,10 +84,11 @@ def gauge_panel(pid, title, expr, x, y, w=8, h=7):
 def reset_panel(pid, title, expr, x, y, w=8, h=3):
     """The '↻' countdown panel rendered as ONE value region (`2天5小时10分`).
 
-    Formatting rules:
-    - remaining >= 1 day  -> `{D}天{H}小时{M}分`   (e.g. `2天5小时10分`)
-    - remaining >= 1 hour -> `{H}小时{M}分`         (e.g. `5小时10分`)
-    - otherwise           -> `{M}分钟`              (e.g. `5分钟`)
+    Formatting and background color rules (per-hour/day three-tier scheme):
+    - remaining >= 1 day           -> `{D}天{H}小时{M}分` / green (`green`)
+    - 1 hour <= remaining < 1 day  -> `{H}小时{M}分`       / orange (`orange`)
+    - 1 min <= remaining < 1 hour  -> `{M}分钟`            / red (`red`)
+    - remaining < 1 minute         -> `0分钟`              / grey (`gray`)
 
     How it renders a single string in one Stat value area (verified against
     Grafana 11.6.5 source):
@@ -96,21 +97,22 @@ def reset_panel(pid, title, expr, x, y, w=8, h=3):
        so leading zeros inside DDD/HH/MM never get lost).
     2. `convertFieldType` turns that number into the plain string `"10020510"`
        (required: Grafana's Regex value mapping skips non-string values).
-    3. Three ordered `regex` value mappings (first match wins) strip leading
+    3. Four ordered `regex` value mappings (first match wins) strip leading
        zeros via `0*` bounded by lookaheads and substitute `$1/$2/$3` into
-       Chinese text, producing a single string in one region.
+       Chinese text, while each mapping's own `result.color` overrides the
+       fallback `thresholds` color even on a string field.
     """
     packed = (
         f"10000000"
-        f" + floor(({expr}) / 86400) * 10000"
-        f" + floor((({expr}) % 86400) / 3600) * 100"
-        f" + floor((({expr}) % 3600) / 60)"
+        f" + floor(clamp_min(({expr}), 0) / 86400) * 10000"
+        f" + floor((clamp_min(({expr}), 0) % 86400) / 3600) * 100"
+        f" + floor((clamp_min(({expr}), 0) % 3600) / 60)"
     )
     field_name = "reset_value"
     return {
         "id": pid,
         "title": "↻",
-        "description": f"{title} 剩余时间（如 2天5小时10分 / 5小时10分 / 5分钟）",
+        "description": f"{title} 剩余时间（<1小时红 / 1~24小时橙 / ≥1天绿，<1分钟灰；如 2天5小时10分 / 5小时10分 / 5分钟）",
         "type": "stat",
         "datasource": DATASOURCE,
         "gridPos": {"h": h, "w": w, "x": x, "y": y},
@@ -122,28 +124,40 @@ def reset_panel(pid, title, expr, x, y, w=8, h=3):
                     {
                         "type": "regex",
                         "options": {
-                            "pattern": r"/^1(?!000)0*(\d{1,3})(?=\d{4}$)0*(\d{1,2})(?=\d{2}$)0*(\d{1,2})$/",
-                            "result": {"text": "$1天$2小时$3分"},
+                            "pattern": r"/^10000000$/",
+                            "result": {"text": "0分钟", "color": "gray"},
+                        },
+                    },
+                    {
+                        "type": "regex",
+                        "options": {
+                            "pattern": r"/^100000(?!00)0*(\d{1,2})$/",
+                            "result": {"text": "$1分钟", "color": "red"},
                         },
                     },
                     {
                         "type": "regex",
                         "options": {
                             "pattern": r"/^1000(?!00)0*(\d{1,2})(?=\d{2}$)0*(\d{1,2})$/",
-                            "result": {"text": "$1小时$2分"},
+                            "result": {"text": "$1小时$2分", "color": "orange"},
                         },
                     },
                     {
                         "type": "regex",
                         "options": {
-                            "pattern": r"/^1000000*(\d{1,2})$/",
-                            "result": {"text": "$1分钟"},
+                            "pattern": r"/^1(?!000)0*(\d{1,3})(?=\d{4}$)0*(\d{1,2})(?=\d{2}$)0*(\d{1,2})$/",
+                            "result": {"text": "$1天$2小时$3分", "color": "green"},
                         },
                     },
                 ],
+                # Fallback color for non-mapped cases (notably `No data`, which
+                # takes thresholds[0].color in Stat) — grey, never an alarm red.
                 "thresholds": {
                     "mode": "absolute",
-                    "steps": [{"color": "blue", "value": None}],
+                    "steps": [
+                        {"color": "gray", "value": None},
+                        {"color": "red", "value": 1},
+                    ],
                 },
             },
             "overrides": [],

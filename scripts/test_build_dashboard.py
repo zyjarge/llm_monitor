@@ -60,26 +60,31 @@ def test_chatgpt_panels_present_with_5h_weekly_and_no_monthly(builder):
         assert g["gridPos"]["w"] == 12
 
 
-def _apply_reset_mappings(panel: dict, seconds: int) -> str:
-    """Simulate convertFieldType(number -> string) + first-match regex mappings."""
+def _apply_reset_mappings(panel: dict, seconds: int) -> tuple[str, str]:
+    """Simulate convertFieldType(number -> string) + first-match regex mappings.
+
+    Returns `(display_text, result_color)`.
+    """
     import re
 
     d, rem = divmod(int(seconds), 86400)
     h, rem = divmod(rem, 3600)
     m = rem // 60
     packed_str = str(10_000_000 + d * 10000 + h * 100 + m)
+    assert len(packed_str) == 8
     for mapping in panel["fieldConfig"]["defaults"]["mappings"]:
         assert mapping["type"] == "regex"
         pat = mapping["options"]["pattern"]
         assert pat.startswith("/") and pat.endswith("/")
         match = re.match(pat[1:-1], packed_str)
         if match:
-            text = mapping["options"]["result"]["text"]
-            return re.sub(
+            result = mapping["options"]["result"]
+            text = re.sub(
                 r"\$(\d+)",
                 lambda m: match.group(int(m.group(1))) or "",
-                text,
+                result["text"],
             )
+            return text, result["color"]
     raise AssertionError(f"no value mapping matched packed value {packed_str}")
 
 
@@ -96,6 +101,8 @@ def test_reset_panels_render_one_region_full_remaining_time(builder):
         assert r.get("fieldConfig", {}).get("overrides", []) == []
         assert r["options"]["textMode"] == "value"
         assert r["options"]["orientation"] != "horizontal"
+        assert r["options"]["colorMode"] == "background"
+        assert r["fieldConfig"]["defaults"]["thresholds"]["steps"][0]["color"] == "gray"
 
         # Numeric packing -> convertFieldType -> regex mappings pipeline.
         field_name = r["targets"][0]["legendFormat"]
@@ -107,19 +114,27 @@ def test_reset_panels_render_one_region_full_remaining_time(builder):
         ]
         expr = r["targets"][0]["expr"]
         assert "10000000" in expr and "86400" in expr and "% 3600" in expr
+        assert "clamp_min(" in expr
         assert "llm_quota_reset_seconds{" in expr
 
-        # User's three exact examples and boundary cases.
-        assert _apply_reset_mappings(r, 2 * 86400 + 5 * 3600 + 10 * 60) == "2天5小时10分"
-        assert _apply_reset_mappings(r, 5 * 3600 + 10 * 60) == "5小时10分"
-        assert _apply_reset_mappings(r, 5 * 60) == "5分钟"
-        assert _apply_reset_mappings(r, 0) == "0分钟"
-        assert _apply_reset_mappings(r, 59) == "0分钟"
-        assert _apply_reset_mappings(r, 3599) == "59分钟"
-        assert _apply_reset_mappings(r, 3600) == "1小时0分"
-        assert _apply_reset_mappings(r, 86399) == "23小时59分"
-        assert _apply_reset_mappings(r, 86400) == "1天0小时0分"
-        assert _apply_reset_mappings(r, 123 * 86400 + 4 * 3600 + 7 * 60) == "123天4小时7分"
+        # Formatting + dynamic background color (<1min gray, <1h red, <1d orange, >=1d green).
+        assert _apply_reset_mappings(r, 0) == ("0分钟", "gray")
+        assert _apply_reset_mappings(r, 59) == ("0分钟", "gray")
+        assert _apply_reset_mappings(r, 60) == ("1分钟", "red")
+        assert _apply_reset_mappings(r, 5 * 60) == ("5分钟", "red")
+        assert _apply_reset_mappings(r, 59 * 60 + 59) == ("59分钟", "red")
+        assert _apply_reset_mappings(r, 3600) == ("1小时0分", "orange")
+        assert _apply_reset_mappings(r, 5 * 3600 + 10 * 60) == ("5小时10分", "orange")
+        assert _apply_reset_mappings(r, 86399) == ("23小时59分", "orange")
+        assert _apply_reset_mappings(r, 86400) == ("1天0小时0分", "green")
+        assert _apply_reset_mappings(r, 2 * 86400 + 5 * 3600 + 10 * 60) == ("2天5小时10分", "green")
+        assert _apply_reset_mappings(r, 123 * 86400 + 4 * 3600 + 7 * 60) == ("123天4小时7分", "green")
+
+        # Exhaustive check over full days/hours/minutes never misclassifies color.
+        for minutes in range(0, 3 * 24 * 60 + 1, 1):
+            _t, color = _apply_reset_mappings(r, minutes * 60)
+            expected = "gray" if minutes < 1 else "red" if minutes < 60 else "orange" if minutes < 1440 else "green"
+            assert color == expected, (minutes, _t, color)
 
 
 def test_chatgpt_status_in_status_row_and_usage_in_quota_section(builder):

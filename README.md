@@ -487,6 +487,24 @@ python scripts/deploy_dashboard.py \
 部署脚本会**复用 dashboard 当前正在用的 datasource uid**（而不是硬编码），
 避免把 panel 悄悄绑到另一个 Prometheus 上。
 
+#### 到期时间卡片（`↻`）的格式与动态底色
+
+所有厂商的 `↻` 卡片统一在**单个数值区域**显示剩余时间，底色按剩余时长分三档动态变化：
+
+| 剩余时间 | 显示格式 | 底色 |
+|---|---|---|
+| `< 1 分钟` | `0分钟` | 灰 `gray` |
+| `1 分钟 ~ 59 分` | `5分钟` | **红 `red`** |
+| `1 小时 ~ 23 小时 59 分` | `5小时10分` | **橙 `orange`** |
+| `≥ 1 天` | `2天5小时10分` | **绿 `green`** |
+| 无指标（`No data`） | `No data` | 灰 `gray`（走 thresholds 首档兜底色） |
+
+实现方式：单条 PromQL 把剩余秒数（`clamp_min(..., 0)` 防负数）打包成 8 位整数
+`N = 10_000_000 + D*10000 + H*100 + M` → `convertFieldType` 转 string（同时字段名
+固定为 `reset_value`，`reduceOptions.fields` 用 `/^reset_value$/` 匹配）→ 4 条按序匹配的
+Regex value mappings（先匹配先得），每条在 `result` 中同时输出 `text` 和 `color`
+（string 字段下 Grafana 优先使用 mapping 自带的 `color`，覆盖 `thresholds` 的兜底色）。
+
 #### 在 Grafana 界面上手工删过 panel？
 
 生成器读的是自己上一次的输出，所以界面上的改动会在下次生成时被覆盖。
